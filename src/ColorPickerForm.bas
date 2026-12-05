@@ -1,5 +1,5 @@
 ' SPDX-License-Identifier: MIT
-' One-Click Color for Mac PowerPoint — 0.1.3
+' One-Click Color for Mac PowerPoint — 0.2.0
 Option Explicit
 
 #If Mac Then
@@ -18,6 +18,32 @@ Private Declare PtrSafe Function CFChar Lib "/System/Library/Frameworks/CoreFoun
 Private Declare PtrSafe Function CFDataLength Lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" Alias "CFDataGetLength" (ByVal data As LongPtr) As LongPtr
 Private Declare PtrSafe Sub CFDrop Lib "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" Alias "CFRelease" (ByVal value As LongPtr)
 #End If
+
+
+#If Mac Then
+' Fixed-signature calls to documented AppKit appearance getters only.
+Private Declare PtrSafe Function OCClass Lib "/usr/lib/libobjc.A.dylib" Alias "objc_getClass" (ByVal name As String) As LongPtr
+Private Declare PtrSafe Function OCSelector Lib "/usr/lib/libobjc.A.dylib" Alias "sel_registerName" (ByVal name As String) As LongPtr
+Private Declare PtrSafe Function NativeOpen Lib "/usr/lib/libSystem.B.dylib" Alias "dlopen" (ByVal path As String, ByVal flags As Long) As LongPtr
+Private Declare PtrSafe Function NativeSymbol Lib "/usr/lib/libSystem.B.dylib" Alias "dlsym" (ByVal handle As LongPtr, ByVal name As String) As LongPtr
+Private Declare PtrSafe Function NativeClose Lib "/usr/lib/libSystem.B.dylib" Alias "dlclose" (ByVal handle As LongPtr) As Long
+Private Declare PtrSafe Function NativePrepare Lib "/usr/lib/libffi.dylib" Alias "ffi_prep_cif" (ByVal cif As LongPtr, ByVal abi As Long, ByVal count As Long, ByVal resultType As LongPtr, ByVal argumentTypes As LongPtr) As Long
+Private Declare PtrSafe Sub NativeCall Lib "/usr/lib/libffi.dylib" Alias "ffi_call" (ByVal cif As LongPtr, ByVal fn As LongPtr, ByVal result As LongPtr, ByVal arguments As LongPtr)
+Private mNativeFFI As LongPtr
+Private mNativeObjC As LongPtr
+Private mNativeSend As LongPtr
+Private mNativeTypes(0 To 1) As LongPtr
+Private mNativeCif2(0 To 7) As LongLong
+Private mNativeCallsReady As Boolean
+#End If
+Private mDark As Boolean
+Private mForeground As Long
+Private mSecondary As Long
+Private mBorder As Long
+Private mField As Long
+Private mAccent As Long
+Private mScanActive As Boolean
+Private mActivating As Boolean
 
 Private mTextUndo(1 To 4) As Collection
 Private mTextRedo(1 To 4) As Collection
@@ -48,6 +74,7 @@ Public Sub OpenForDeck(ByVal deck As Presentation)
         ClearCandidates
         SyncLabels
         If Not Me.Visible Then Me.Show vbModeless
+        DoEvents
         Exit Sub
     End If
     mDeckName = deck.FullName
@@ -60,6 +87,7 @@ Public Sub OpenForDeck(ByVal deck As Presentation)
     Set mApp = Application
     mApp_WindowSelectionChange Application.ActiveWindow.Selection
     Me.Show vbModeless
+    DoEvents
 End Sub
 
 Public Sub resetForm()
@@ -98,13 +126,21 @@ Private Sub CaptureSelectedSlides()
         If mReady And mScope = "SELECTED" Then ClearCandidates
     End If
 Finished:
-    If mReady Then SetCaption ScopeSelected, IIf(mScope = "SELECTED", "● ", "○ ") & "已选页 (" & CStr(mSelectedCount) & ")"
+    If mReady Then SetCaption ScopeSelected, "已选页（" & CStr(mSelectedCount) & "）"
 End Sub
 
 Private Sub UserForm_Activate()
-    If Not mReady Then Exit Sub
+    If Not mReady Or mActivating Then Exit Sub
+    mActivating = True
+    On Error GoTo Finished
     CaptureSelectedSlides
+    ' AppKit commits its key window after the form's activation callback begins.
+    DoEvents
+    If Not mReady Then GoTo Finished
+    ApplyAppearance
     SyncLabels
+Finished:
+    mActivating = False
 End Sub
 
 Private Function ScopeSpec() As String
@@ -126,12 +162,10 @@ Private Sub ChooseScope(ByVal scope As String)
         Exit Sub
     End If
     mScope = scope
-    SetCaption ScopeAll, IIf(scope = "ALL", "● 所有页", "○ 所有页")
-    SetCaption ScopeSelected, IIf(scope = "SELECTED", "● 已选页 (" & CStr(mSelectedCount) & ")", "○ 已选页 (" & CStr(mSelectedCount) & ")")
-    SetCaption ScopeCustom, IIf(scope = "CUSTOM", "● 指定页码", "○ 指定页码")
-    ScopeAll.ForeColor = IIf(scope = "ALL", RGB(0, 102, 204), RGB(31, 41, 55))
-    ScopeSelected.ForeColor = IIf(scope = "SELECTED", RGB(0, 102, 204), RGB(31, 41, 55))
-    ScopeCustom.ForeColor = IIf(scope = "CUSTOM", RGB(0, 102, 204), RGB(31, 41, 55))
+    SetCaption ScopeAll, "所有页"
+    SetCaption ScopeSelected, "已选页（" & CStr(mSelectedCount) & "）"
+    SetCaption ScopeCustom, "指定页码"
+    UpdateScopeStyle
     ClearCandidates
     SyncLabels
 End Sub
@@ -159,184 +193,348 @@ Private Sub BuildPanel()
     Dim ctl As Object, i As Long, item As Object
     mBusy = True
     mHistoryReady = False
+    mCount = 0: mScanActive = False
     Me.Caption = ""
-    Me.Width = 680
-    Me.Height = 418
-    Me.BackColor = RGB(246, 247, 250)
-    Me.Font.Name = "Microsoft YaHei"
+    Me.Width = 640
+    Me.Height = 500
+    Me.Font.Name = "PingFang SC"
     For Each ctl In Me.Controls
         On Error Resume Next
         ctl.Visible = False
+        If TypeName(ctl) = "Label" Then
+            ctl.BackStyle = 0: ctl.BorderStyle = 0
+            ctl.TextAlign = 1
+        End If
         On Error GoTo 0
     Next ctl
 
-    ' Keep informational labels transparent above the white cards.
-    For Each ctl In Me.Controls
-        Select Case ctl.Name
-            Case "ThemeColor11", "ThemeColor12", _
-                "RadiusHint", "CandidatesHint", "TargetTitle", "TargetHint", "ThemeHint"
-                On Error Resume Next
-                ctl.BackStyle = 0
-                On Error GoTo 0
-        End Select
-    Next ctl
-
-    Place LeftCard, 16, 14, 314, 276
-    Place RightCard, 342, 14, 322, 276
-    LeftCard.Caption = "": RightCard.Caption = ""
-    LeftCard.BackColor = vbWhite: RightCard.BackColor = vbWhite
-    LeftCard.BorderStyle = 1: RightCard.BorderStyle = 1
-    LeftCard.BorderColor = RGB(229, 232, 237)
-    RightCard.BorderColor = RGB(229, 232, 237)
-
-
-    Place ThemeColor11, 28, 30, 285, 22
-    SetCaption ThemeColor11, ChrW$(26087) & ChrW$(39068) & ChrW$(33394)
-    ThemeColor11.Font.Size = 14
-    ThemeColor11.Font.Bold = True
-    ThemeColor11.ForeColor = RGB(31, 41, 55)
-    Place ThemeColor12, 28, 57, 285, 18
-    SetCaption ThemeColor12, "HEX / 主题编号，或从已选对象取色"
-    ThemeColor12.Font.Size = 10.5
-    ThemeColor12.ForeColor = RGB(105, 113, 124)
-
-    Place HexBox, 28, 82, 130, 27
-    Place ColorLabel, 166, 82, 56, 27
-    SetCaption ColorLabel, ChrW$(39044) & ChrW$(35272)
-    ColorLabel.TextAlign = 2
+    Place LeftCard, 18, 14, 294, 206
+    Place RightCard, 324, 14, 294, 206
+    Place ThemeColor11, 32, 29, 100, 24
+    SetCaption ThemeColor11, "旧颜色"
+    ThemeColor11.Font.Size = 15: ThemeColor11.Font.Bold = True
+    Place TargetTitle, 338, 29, 100, 24
+    SetCaption TargetTitle, "目标颜色"
+    TargetTitle.Font.Size = 15: TargetTitle.Font.Bold = True
     For i = 1 To 3
         Select Case i
-            Case 1: Set item = PickFill: SetCaption item, ChrW$(22635) & ChrW$(20805)
-            Case 2: Set item = PickLine: SetCaption item, ChrW$(32447) & ChrW$(26465)
-            Case 3: Set item = PickText: SetCaption item, ChrW$(25991) & ChrW$(23383)
+            Case 1: Set item = PickFill: SetCaption item, "填充"
+            Case 2: Set item = PickLine: SetCaption item, "线条"
+            Case 3: Set item = PickText: SetCaption item, "文字"
         End Select
-        Place item, 226 + (i - 1) * 32, 82, 28, 27
-        item.BackColor = RGB(232, 241, 255)
-        item.ForeColor = RGB(0, 102, 204)
-        item.TextAlign = 2
-        item.BorderStyle = 1
-        item.BorderColor = RGB(214, 228, 247)
+        Place item, 196 + (i - 1) * 34, 29, 34, 24
+        item.Font.Size = 12: item.TextAlign = 2
     Next i
-
-    Place RedBox, 28, 121, 48, 26
+    Place ThemeColor12, 78, 63, 220, 20
+    SetCaption ThemeColor12, "HEX / 主题编号，或从已选对象取色"
+    ThemeColor12.Font.Size = 10.5
+    Place TargetHint, 384, 63, 220, 20
+    SetCaption TargetHint, "HEX / 主题编号"
+    TargetHint.Font.Size = 11
+    Place ColorLabel, 32, 83, 36, 36
+    Place StandardColor1, 338, 83, 36, 36
+    SetCaption ColorLabel, "": SetCaption StandardColor1, ""
+    Place HexBox, 78, 89, 220, 30
+    Place LongBox, 384, 89, 220, 30
+    HexBox.Font.Name = "Menlo": LongBox.Font.Name = "Menlo"
+    HexBox.Font.Size = 14: LongBox.Font.Size = 14
+    Place OldDivider, 32, 132, 266, 0.5
+    Place TargetDivider, 338, 132, 266, 0.5
+    Place RadiusHint, 32, 145, 64, 30
+    SetCaption RadiusHint, "相近范围"
+    Place RedBox, 98, 145, 40, 30
     RedBox.Value = "40"
-    Place RadiusHint, 82, 124, 100, 20
-    SetCaption RadiusHint, ChrW$(30456) & ChrW$(36817) & ChrW$(33539) & ChrW$(22260)
-    RadiusHint.ForeColor = RGB(105, 113, 124)
-    Place CommandButtonEsc, 184, 119, 130, 29
-    SetCaption CommandButtonEsc, ChrW$(25195) & ChrW$(25551) & ChrW$(30456) & ChrW$(36817) & ChrW$(33394)
-
-    Place CandidatesHint, 28, 156, 286, 17
-    SetCaption CandidatesHint, "直接替换精确旧色 · 扫描相近色可选"
-    CandidatesHint.Font.Size = 10.5
-    CandidatesHint.ForeColor = RGB(105, 113, 124)
+    Place ScanSurface, 194, 145, 104, 30
+    Place CommandButtonEsc, 194, 145, 104, 30
+    CommandButtonEsc.TextAlign = 2: CommandButtonEsc.Font.Size = 12
+    SetCaption CommandButtonEsc, "扫描相近色"
+    Place CandidatesHint, 32, 183, 266, 20
+    SetCaption CandidatesHint, "不扫描时，直接替换精确旧色。"
+    CandidatesHint.Font.Size = 11
+    Place TargetMeta, 338, 145, 160, 30
+    Place TargetHex, 500, 145, 104, 30
+    TargetMeta.Font.Size = 12: TargetHex.Font.Size = 12
+    TargetHex.TextAlign = 3
+    SetCaption TargetMeta, "主题色 T2"
+    SetCaption TargetHex, ""
     For i = 2 To 12
         Set item = Me.Controls("StandardColor" & CStr(i))
         If i <= 9 Then
-            Place item, 28 + ((i - 2) Mod 2) * 150, 182 + ((i - 2) \ 2) * 25, 136, 23
-            item.TextAlign = 2
+            Place item, 32 + ((i - 2) Mod 2) * 136, 211 + ((i - 2) \ 2) * 26, 130, 23
+            item.TextAlign = 2: item.Font.Size = 10.5
         End If
         item.Visible = False
+        If i <= 9 Then
+            Place Me.Controls("CandidateMask" & CStr(i - 1)), item.Left, item.Top, item.Width, item.Height
+            Me.Controls("CandidateMask" & CStr(i - 1)).Visible = False
+        End If
     Next i
-    Place BlueBar, 315, 182, 11, 98
+    Place BlueBar, 299, 211, 9, 98
     BlueBar.Visible = False
-
-    Place TargetTitle, 354, 30, 292, 22
-    SetCaption TargetTitle, ChrW$(30446) & ChrW$(26631) & ChrW$(39068) & ChrW$(33394)
-    TargetTitle.ForeColor = RGB(31, 41, 55)
-    TargetTitle.Font.Size = 14
-    TargetTitle.Font.Bold = True
-    Place TargetHint, 354, 57, 292, 18
-    SetCaption TargetHint, ChrW$(36755) & ChrW$(20837) & " HEX" & ChrW$(65292) & ChrW$(25110) & ChrW$(28857) & ChrW$(20987) & ChrW$(19979) & ChrW$(26041) & ChrW$(20027) & ChrW$(39064) & ChrW$(33394)
-    TargetHint.Font.Size = 10.5
-    TargetHint.ForeColor = RGB(105, 113, 124)
-    Place LongBox, 354, 82, 132, 27
-    Place StandardColor1, 494, 82, 155, 27
-    SetCaption StandardColor1, ChrW$(39044) & ChrW$(35272)
-    StandardColor1.TextAlign = 2
-
-    Place ThemeHint, 354, 126, 294, 17
+    Place ThemeTitle, 18, 240, 100, 22
+    SetCaption ThemeTitle, "主题色"
+    ThemeTitle.Font.Bold = True
+    Place ThemeHint, 350, 240, 268, 22
+    ThemeHint.TextAlign = 3: ThemeHint.Font.Size = 11
     SetPaletteMode "TARGET"
-    ThemeHint.Font.Size = 10.5
-    ThemeHint.ForeColor = RGB(105, 113, 124)
     For i = 1 To 10
         Set item = Me.Controls("ThemeColor" & CStr(i))
-        Place item, 354 + ((i - 1) Mod 5) * 58, 154 + ((i - 1) \ 5) * 52, 50, 42
+        Place item, 32 + (i - 1) * 60, 272, 32, 32
         SetCaption item, ThemeCode(i)
         item.BackColor = ThemeColorValue(i)
-        item.ForeColor = ContrastColor(item.BackColor)
+        item.BackStyle = 1: item.Font.Size = 11
         item.TextAlign = 2
-        item.Font.Bold = True
     Next i
-
-    Place ScopeTitle, 28, 298, 70, 23
+    Place ScopeTitle, 18, 343, 100, 22
     SetCaption ScopeTitle, "处理页面"
-    ScopeTitle.ForeColor = RGB(31, 41, 55)
     ScopeTitle.Font.Bold = True
-    Place ScopeAll, 96, 298, 88, 23
-    Place ScopeSelected, 188, 298, 115, 23
-    Place ScopeCustom, 309, 298, 102, 23
-    Place RangeBox, 414, 297, 135, 25
+    Place ScopeSurface, 18, 370, 360, 34
+    Place ScopePill, 20, 372, 118, 30
+    Place ScopeAll, 20, 372, 118, 30
+    Place ScopeSelected, 140, 372, 118, 30
+    Place ScopeCustom, 260, 372, 116, 30
+    ScopeAll.TextAlign = 2: ScopeSelected.TextAlign = 2: ScopeCustom.TextAlign = 2
+    ScopeAll.Font.Size = 12: ScopeSelected.Font.Size = 12: ScopeCustom.Font.Size = 12
+    Place RangeBox, 388, 372, 118, 30
     RangeBox.Value = ""
-    Place RangeHint, 554, 300, 112, 20
+    Place RangeHint, 514, 372, 104, 30
     SetCaption RangeHint, "例：2,4-6"
-    RangeHint.ForeColor = RGB(105, 113, 124)
+    RangeHint.Font.Size = 11
     mScope = "ALL"
-    SetCaption ScopeAll, "● 所有页"
-    SetCaption ScopeSelected, "○ 已选页 (" & CStr(mSelectedCount) & ")"
-    SetCaption ScopeCustom, "○ 指定页码"
-    ScopeAll.ForeColor = RGB(0, 102, 204)
-    ScopeSelected.ForeColor = RGB(31, 41, 55)
-    ScopeCustom.ForeColor = RGB(31, 41, 55)
-
-    Place OKButton, 424, 342, 104, 30
-    SetCaption OKButton, "替换选定范围"
-    Place CancelButton, 540, 342, 112, 30
-    SetCaption CancelButton, ChrW$(21462) & ChrW$(28040)
-    OKButton.ForeColor = RGB(31, 41, 55)
-    CommandButtonEsc.ForeColor = RGB(31, 41, 55)
-    OKButton.Font.Bold = True
-    CommandButtonEsc.Default = False
-    OKButton.Default = True
-    CancelButton.Cancel = True
-
+    SetCaption ScopeAll, "所有页"
+    SetCaption ScopeSelected, "已选页（" & CStr(mSelectedCount) & "）"
+    SetCaption ScopeCustom, "指定页码"
+    Place FooterDivider, 0, 420, 636, 0.5
+    Place CancelSurface, 435, 434, 78, 30
+    Place CancelButton, 435, 434, 78, 30
+    SetCaption CancelButton, "取消"
+    CancelButton.TextAlign = 2
+    Place ApplySurface, 522, 434, 96, 30
+    Place OKButton, 522, 434, 96, 30
+    SetCaption OKButton, "一键替换"
+    OKButton.TextAlign = 2: OKButton.Font.Bold = True
+    Place OldMask, 32, 83, 36, 36
+    Place TargetMask, 338, 83, 36, 36
+    For i = 1 To 10
+        Place Me.Controls("SwatchMask" & CStr(i)), 32 + (i - 1) * 60, 272, 32, 32
+    Next i
     mOld = ColorReplaceInPlace.HexToLong("204F92")
-    HexBox.Value = "204F92"
-    ColorLabel.BackColor = mOld
-    ColorLabel.ForeColor = vbWhite
-    mTarget = "T2"
-    LongBox.Value = "T2"
+    HexBox.Value = "204F92": ColorLabel.BackColor = mOld
+    mTarget = "T2": LongBox.Value = "T2"
     StandardColor1.BackColor = ThemeColorValue(4)
-    StandardColor1.ForeColor = ContrastColor(StandardColor1.BackColor)
-    mCount = 0
     mStart = 1
     ReDim mPick(1 To 1)
-    ScopeTitle.TextAlign = 2
-    ScopeAll.TextAlign = 2: ScopeSelected.TextAlign = 2: ScopeCustom.TextAlign = 2
-    RangeHint.TextAlign = 2
     ResetTextHistory
+    ApplyAppearance True
+    UpdateTargetDetails
+    LayoutPanel
     SyncLabels
     mBusy = False
 End Sub
+
+Private Sub LayoutPanel()
+    Dim extra As Single, i As Long, item As Object
+    If mCount > 0 Then extra = ((WorksheetMin(mCount, 8) + 1) \ 2) * 26 + 8
+    Me.Height = 500 + extra
+    LeftCard.Height = 206 + extra: RightCard.Height = 206 + extra
+    ThemeTitle.Top = 240 + extra: ThemeHint.Top = 240 + extra
+    For i = 1 To 10
+        Me.Controls("ThemeColor" & CStr(i)).Top = 272 + extra
+        Me.Controls("SwatchMask" & CStr(i)).Top = 272 + extra
+    Next i
+    ScopeTitle.Top = 343 + extra
+    ScopeSurface.Top = 370 + extra
+    ScopePill.Top = 372 + extra
+    ScopeAll.Top = 372 + extra: ScopeSelected.Top = 372 + extra: ScopeCustom.Top = 372 + extra
+    RangeBoxFrame.Top = 372 + extra: RangeBox.Top = 372 + extra + 4.5
+    RangeHint.Top = 372 + extra
+    FooterDivider.Top = 420 + extra
+    CancelSurface.Top = 434 + extra: CancelButton.Top = 434 + extra
+    ApplySurface.Top = 434 + extra: OKButton.Top = 434 + extra
+End Sub
+
+Private Function WorksheetMin(ByVal a As Long, ByVal b As Long) As Long
+    If a < b Then WorksheetMin = a Else WorksheetMin = b
+End Function
+
+Private Sub UseArtwork(ByVal item As Object, ByVal asset As String)
+    On Error Resume Next
+    Set item.Picture = Me.Controls("Asset" & asset & IIf(mDark, "Dark", "Light")).Picture
+    item.BorderStyle = 0: item.SpecialEffect = 0
+    item.PictureSizeMode = 1: item.BackStyle = 0
+End Sub
+
+Private Sub ApplyAppearance(Optional ByVal force As Boolean = False)
+    Dim dark As Boolean, ctl As Object, i As Long, name As Variant
+    dark = HostIsDark()
+    If Not force And dark = mDark Then Exit Sub
+    mDark = dark
+    If dark Then
+        Me.BackColor = RGB(32, 32, 34)
+        mForeground = RGB(245, 245, 247): mSecondary = RGB(171, 171, 175)
+        mBorder = RGB(69, 69, 72): mField = RGB(37, 37, 39): mAccent = RGB(10, 132, 255)
+    Else
+        Me.BackColor = RGB(245, 245, 247)
+        mForeground = RGB(29, 29, 31): mSecondary = RGB(110, 110, 115)
+        mBorder = RGB(222, 222, 226): mField = vbWhite: mAccent = RGB(0, 113, 227)
+    End If
+    For Each ctl In Me.Controls
+        On Error Resume Next
+        If TypeName(ctl) = "Label" Then ctl.ForeColor = mForeground
+        If TypeName(ctl) = "TextBox" Then
+            ctl.ForeColor = mForeground: ctl.BackColor = mField
+        End If
+        On Error GoTo 0
+    Next ctl
+    UseArtwork LeftCard, "Card": UseArtwork RightCard, "Card"
+    UseArtwork HexBoxFrame, "Field": UseArtwork LongBoxFrame, "Field"
+    UseArtwork RedBoxFrame, "Small": UseArtwork RangeBoxFrame, "Range"
+    UseArtwork ScanSurface, "Secondary": UseArtwork CancelSurface, "Cancel"
+    UseArtwork ApplySurface, "Primary": UseArtwork ScopeSurface, "Segment"
+    UseArtwork ScopePill, "Pill"
+    UseArtwork OldMask, "Well": UseArtwork TargetMask, "Well"
+    For i = 1 To 8
+        UseArtwork Me.Controls("CandidateMask" & CStr(i)), "Candidate"
+    Next i
+    For i = 1 To 10
+        UseArtwork Me.Controls("SwatchMask" & CStr(i)), "Swatch"
+        Me.Controls("ThemeColor" & CStr(i)).ForeColor = mSecondary
+    Next i
+    ColorLabel.BackStyle = 1: StandardColor1.BackStyle = 1
+    OldDivider.BackStyle = 1: TargetDivider.BackStyle = 1: FooterDivider.BackStyle = 1
+    OldDivider.BackColor = mBorder: TargetDivider.BackColor = mBorder: FooterDivider.BackColor = mBorder
+    For Each name In Split("ThemeColor12,TargetHint,CandidatesHint,ThemeHint,RangeHint,TargetHex", ",")
+        Me.Controls(CStr(name)).ForeColor = mSecondary
+    Next name
+    PickFill.ForeColor = mAccent: PickLine.ForeColor = mAccent: PickText.ForeColor = mAccent
+    OKButton.ForeColor = vbWhite
+    For i = 2 To 9
+        Me.Controls("StandardColor" & CStr(i)).ForeColor = ContrastColor(Me.Controls("StandardColor" & CStr(i)).BackColor)
+    Next i
+    UpdateScopeStyle
+    SyncLabels
+End Sub
+
+Private Sub UpdateScopeStyle()
+    ScopeAll.ForeColor = mForeground: ScopeSelected.ForeColor = mForeground: ScopeCustom.ForeColor = mForeground
+    Select Case mScope
+        Case "ALL": ScopePill.Left = 20: ScopeAll.ForeColor = mAccent
+        Case "SELECTED": ScopePill.Left = 140: ScopeSelected.ForeColor = mAccent
+        Case Else: ScopePill.Left = 258: ScopeCustom.ForeColor = mAccent
+    End Select
+End Sub
+
+Private Sub UpdateTargetDetails()
+    Dim spec As String
+    On Error GoTo Finished
+    spec = UCase$(Trim$(CStr(LongBox.Value)))
+    If ColorReplaceInPlace.ThemeIndexFromCode(spec) > 0 Then
+        SetCaption TargetMeta, "主题色 " & spec
+    Else
+        SetCaption TargetMeta, "自定义颜色"
+    End If
+    SetCaption TargetHex, "#" & ColorReplaceInPlace.LongToHex(StandardColor1.BackColor)
+Finished:
+End Sub
+
+Private Function NativeText(ByVal value As LongPtr) As String
+#If Mac Then
+    Dim i As LongPtr, length As LongPtr
+    If value = 0 Then Exit Function
+    length = CFLength(value)
+    If length > 1024 Then Exit Function
+    For i = 0 To length - 1
+        NativeText = NativeText & ChrW$(CFChar(value, i))
+    Next i
+#End If
+End Function
+
+Private Sub PrepareNativeCalls()
+#If Mac Then
+    Dim pointerType As LongPtr, abi As Long, status As Long
+    If mNativeCallsReady Then Exit Sub
+    If mNativeFFI = 0 Then mNativeFFI = NativeOpen("/usr/lib/libffi.dylib", 1)
+    If mNativeObjC = 0 Then mNativeObjC = NativeOpen("/usr/lib/libobjc.A.dylib", 1)
+    If mNativeFFI = 0 Or mNativeObjC = 0 Then Err.Raise 5, , "无法初始化 Mac 窗口接口。"
+    pointerType = NativeSymbol(mNativeFFI, "ffi_type_pointer")
+    mNativeSend = NativeSymbol(mNativeObjC, "objc_msgSend")
+    If pointerType = 0 Or mNativeSend = 0 Then Err.Raise 5, , "Mac 窗口接口不可用。"
+    mNativeTypes(0) = pointerType: mNativeTypes(1) = pointerType
+    ' Apple Silicon: SYSV=1. Intel x64: UNIX64=2; ABI=1 is rejected there.
+    abi = 1
+    status = NativePrepare(VarPtr(mNativeCif2(0)), abi, 2, pointerType, VarPtr(mNativeTypes(0)))
+    If status <> 0 Then
+        abi = 2
+        status = NativePrepare(VarPtr(mNativeCif2(0)), abi, 2, pointerType, VarPtr(mNativeTypes(0)))
+    End If
+    If status <> 0 Then Err.Raise 5, , "无法配置 Mac 窗口接口。"
+    mNativeCallsReady = True
+#End If
+End Sub
+
+Private Function NativeMessage(ByVal target As LongPtr, ByVal method As String) As LongPtr
+#If Mac Then
+    Dim selector As LongPtr, arguments(0 To 1) As LongPtr
+    Dim values(0 To 1) As LongPtr, result(0 To 0) As LongPtr
+    If target = 0 Then Exit Function
+    PrepareNativeCalls
+    selector = OCSelector(method)
+    values(0) = target: values(1) = selector
+    arguments(0) = VarPtr(values(0)): arguments(1) = VarPtr(values(1))
+    NativeCall VarPtr(mNativeCif2(0)), mNativeSend, VarPtr(result(0)), VarPtr(arguments(0))
+    NativeMessage = result(0)
+#End If
+End Function
+
+Private Sub UserForm_Terminate()
+#If Mac Then
+    Dim ignored As Long
+    On Error Resume Next
+    mNativeCallsReady = False
+    If mNativeFFI <> 0 Then ignored = NativeClose(mNativeFFI)
+    If mNativeObjC <> 0 Then ignored = NativeClose(mNativeObjC)
+    mNativeFFI = 0: mNativeObjC = 0
+#End If
+End Sub
+
+Private Function NativeApplication() As LongPtr
+#If Mac Then
+    Dim cls As LongPtr
+    cls = OCClass("NSApplication")
+    NativeApplication = NativeMessage(cls, "sharedApplication")
+#End If
+End Function
+
+Private Function HostIsDark() As Boolean
+#If Mac Then
+    Dim app As LongPtr, appearance As LongPtr, name As LongPtr
+    On Error GoTo Finished
+    app = NativeApplication()
+    appearance = NativeMessage(app, "effectiveAppearance")
+    name = NativeMessage(appearance, "name")
+    HostIsDark = (InStr(1, NativeText(name), "Dark", vbTextCompare) > 0)
+Finished:
+#End If
+End Function
 
 Private Sub Place(ByVal item As Object, ByVal x As Single, ByVal y As Single, ByVal w As Single, ByVal h As Single)
     Dim frame As Object, lineHeight As Single
     item.Left = x: item.Top = y: item.Width = w: item.Height = h
     item.Visible = True
     On Error Resume Next
-    item.Font.Name = "Microsoft YaHei"
-    item.Font.Size = 11.5
+    item.Font.Name = "PingFang SC"
+    item.Font.Size = 13
     If TypeName(item) = "TextBox" Then
         Set frame = Me.Controls(item.Name & "Frame")
         frame.Left = x: frame.Top = y: frame.Width = w: frame.Height = h
-        frame.Caption = "": frame.BackColor = vbWhite
-        frame.BorderStyle = 1: frame.BorderColor = RGB(207, 213, 222)
+        frame.BackColor = mField
+        frame.BorderStyle = 0: frame.BorderColor = mBorder
         frame.Visible = True
         lineHeight = 21
         item.Left = x + 5: item.Width = w - 10
         item.Top = y + (h - lineHeight) / 2: item.Height = lineHeight
         item.BorderStyle = 0: item.SpecialEffect = 0
-        item.BackColor = vbWhite: item.MultiLine = False
+        item.BackColor = mField: item.MultiLine = False
         item.Locked = False: item.Enabled = True
         item.HideSelection = False: item.TabStop = True
         item.ZOrder 0
@@ -361,11 +559,16 @@ Private Sub SyncLabel(ByVal item As Object)
     text.Top = item.Top + (item.Height - lineHeight) / 2
     text.Height = lineHeight
     text.Caption = item.Tag: text.BackStyle = 0
-    text.Font.Name = "Microsoft YaHei": text.Font.Size = item.Font.Size
+    text.Font.Name = "PingFang SC": text.Font.Size = item.Font.Size
     text.Font.Bold = item.Font.Bold
     text.ForeColor = item.ForeColor
     text.TextAlign = 2
     If TypeName(item) <> "CommandButton" Then text.TextAlign = item.TextAlign
+    If Left$(item.Name, 10) = "ThemeColor" And Val(Mid$(item.Name, 11)) >= 1 And Val(Mid$(item.Name, 11)) <= 10 Then
+        text.Top = item.Top + item.Height + 4
+        text.Height = 18: text.Font.Size = 11
+        text.ForeColor = mSecondary
+    End If
     text.Visible = item.Visible
     text.ZOrder 0
     On Error GoTo 0
@@ -373,7 +576,7 @@ End Sub
 
 Private Sub SyncLabels()
     Dim name As Variant
-    For Each name In Split("PickFill,PickLine,PickText,RadiusHint,CandidatesHint,TargetTitle,TargetHint,ThemeHint,ScopeTitle,ScopeAll,ScopeSelected,ScopeCustom,RangeHint,ColorLabel,ThemeColor11,ThemeColor12,StandardColor1,CommandButtonEsc,OKButton,CancelButton,ThemeColor1,ThemeColor2,ThemeColor3,ThemeColor4,ThemeColor5,ThemeColor6,ThemeColor7,ThemeColor8,ThemeColor9,ThemeColor10,StandardColor2,StandardColor3,StandardColor4,StandardColor5,StandardColor6,StandardColor7,StandardColor8,StandardColor9,StandardColor10,StandardColor11,StandardColor12", ",")
+    For Each name In Split("ThemeTitle,TargetMeta,TargetHex,PickFill,PickLine,PickText,RadiusHint,CandidatesHint,TargetTitle,TargetHint,ThemeHint,ScopeTitle,ScopeAll,ScopeSelected,ScopeCustom,RangeHint,ColorLabel,ThemeColor11,ThemeColor12,StandardColor1,CommandButtonEsc,OKButton,CancelButton,ThemeColor1,ThemeColor2,ThemeColor3,ThemeColor4,ThemeColor5,ThemeColor6,ThemeColor7,ThemeColor8,ThemeColor9,ThemeColor10,StandardColor2,StandardColor3,StandardColor4,StandardColor5,StandardColor6,StandardColor7,StandardColor8,StandardColor9,StandardColor10,StandardColor11,StandardColor12", ",")
         SyncLabel Me.Controls(CStr(name))
     Next name
 End Sub
@@ -450,13 +653,19 @@ End Sub
 Private Sub ClearCandidates()
     Dim i As Long
     mCount = 0
+    mScanActive = False
+    SetCaption CommandButtonEsc, "扫描相近色"
     mScanPages = vbNullString
     mScanOldSpec = vbNullString
-    SetCaption CandidatesHint, "直接替换精确旧色 · 扫描相近色可选"
+    SetCaption CandidatesHint, "不扫描时，直接替换精确旧色。"
     For i = 2 To 12
         Me.Controls("StandardColor" & CStr(i)).Visible = False
     Next i
+    For i = 1 To 8
+        Me.Controls("CandidateMask" & CStr(i)).Visible = False
+    Next i
     BlueBar.Visible = False
+    LayoutPanel
     SyncLabels
 End Sub
 
@@ -479,6 +688,7 @@ Private Sub RefreshTargetColor()
 Preview:
     StandardColor1.BackColor = value
     StandardColor1.ForeColor = ContrastColor(value)
+    UpdateTargetDetails
     SyncLabels
     Exit Sub
 Invalid:
@@ -573,6 +783,9 @@ Private Sub ScanNearby()
         MsgBox "所选范围没有找到接近的颜色。也可以不扫描，直接精确替换旧色。", vbInformation, "一键改色"
         Exit Sub
     End If
+    mScanActive = True
+    SetCaption CommandButtonEsc, "取消扫描"
+    LayoutPanel
     ReDim mPick(1 To mCount)
     For i = 1 To mCount
         mPick(i) = True
@@ -598,7 +811,7 @@ End Sub
 
 Private Sub ShowCandidates()
     Dim slot As Long, index As Long, value As Long, item As Object, marker As String
-    SetCaption CandidatesHint, "匹配颜色 · 点击可取消勾选"
+    SetCaption CandidatesHint, "扫描结果 · 点击可取消勾选"
     For slot = 1 To 8
         Set item = Me.Controls("StandardColor" & CStr(slot + 1))
         index = mStart + slot - 1
@@ -608,10 +821,13 @@ Private Sub ShowCandidates()
             SetCaption item, marker & " #" & ColorReplaceInPlace.LongToHex(value) & "  (" & _
                 CStr(ColorReplaceInPlace.CandidateUses(index)) & ")"
             item.BackColor = value
+            item.BackStyle = 1
             item.ForeColor = ContrastColor(value)
             item.Visible = True
+            Me.Controls("CandidateMask" & CStr(slot)).Visible = True
         Else
             item.Visible = False
+            Me.Controls("CandidateMask" & CStr(slot)).Visible = False
         End If
     Next slot
     SyncLabels
@@ -682,7 +898,11 @@ Private Sub CancelButton_Click()
 End Sub
 
 Private Sub CommandButtonEsc_Click()
-    ScanNearby
+    If mScanActive Then
+        ClearCandidates
+    Else
+        ScanNearby
+    End If
 End Sub
 
 Private Sub ThemeColor11_Click()
@@ -801,6 +1021,7 @@ Private Sub mApp_WindowSelectionChange(ByVal Sel As Selection)
     Set deck = GetDeck
     Set deck = Nothing
     CaptureSelectedSlides
+    ApplyAppearance
     If Sel.Type = ppSelectionShapes Or Sel.Type = ppSelectionText Then
         value = ColorReplaceInPlace.GetSelectedObjectColor(mPickKind)
         If UCase$(Trim$(CStr(HexBox.Value))) <> ColorReplaceInPlace.LongToHex(value) Then ClearCandidates
@@ -1018,6 +1239,12 @@ End Function
 
 Private Sub EditKey(ByVal box As Object, ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     Dim key As Long
+    If KeyCode = vbKeyEscape Then
+        KeyCode = 0: CancelButton_Click: Exit Sub
+    End If
+    If KeyCode = vbKeyReturn Then
+        KeyCode = 0: OKButton_Click: Exit Sub
+    End If
     If Not EditModifier(Shift) Then Exit Sub
     key = CLng(KeyCode)
     If key >= 97 And key <= 122 Then key = key - 32
@@ -1137,17 +1364,19 @@ Private Sub RefreshInput(ByVal box As Object)
     End If
     If valid Then
         If box.Name = "LongBox" Then
-            SetCaption hint, "输入 HEX，或点击下方主题色"
+            SetCaption hint, "HEX / 主题编号"
             RefreshTargetColor
         Else
             SetCaption hint, "HEX / 主题编号，或从已选对象取色"
             RefreshOldColor
         End If
-        hint.ForeColor = RGB(105, 113, 124)
-        Me.Controls(box.Name & "Frame").BorderColor = RGB(207, 213, 222)
+        hint.ForeColor = mSecondary
+        Me.Controls(box.Name & "Frame").BorderStyle = 0
+        Me.Controls(box.Name & "Frame").BorderColor = mBorder
     Else
         SetCaption hint, "请输入 HEX 或 B1/T1/B2/T2/A1-A6"
         hint.ForeColor = RGB(170, 77, 55)
+        Me.Controls(box.Name & "Frame").BorderStyle = 1
         Me.Controls(box.Name & "Frame").BorderColor = RGB(205, 130, 110)
     End If
     SyncLabels
@@ -1239,7 +1468,7 @@ Private Function ClipboardPlainText() As String
     Next kind
     If value = 0 Then Err.Raise 5
     length = CFLength(value)
-    If length > 16384 Then Err.Raise 5
+    If length > 1024 Then Err.Raise 5
     For index = 0 To length - 1
         result = result & ChrW$(CFChar(value, index))
     Next index
@@ -1299,7 +1528,7 @@ Private Sub PasteText(ByVal box As Object)
     If Len(value) > 1024 Then Err.Raise 5, , "输入内容过长。"
     mTextRestore = True
     box.Value = value
-    box.Font.Name = "Microsoft YaHei"
+    box.Font.Name = "PingFang SC"
     box.SelStart = cursor + Len(incoming): box.SelLength = 0
     mTextRestore = False
     If value <> previous Then
@@ -1317,4 +1546,76 @@ Private Sub PasteNotice(ByVal box As Object, ByVal message As String)
     If box.Name = "HexBox" Then Set hint = ThemeColor12 Else Set hint = TargetHint
     SetCaption hint, message
     hint.ForeColor = RGB(170, 77, 55)
+End Sub
+
+Private Sub SwatchMask1_Click()
+    ChooseTheme 1
+End Sub
+
+Private Sub SwatchMask2_Click()
+    ChooseTheme 2
+End Sub
+
+Private Sub SwatchMask3_Click()
+    ChooseTheme 3
+End Sub
+
+Private Sub SwatchMask4_Click()
+    ChooseTheme 4
+End Sub
+
+Private Sub SwatchMask5_Click()
+    ChooseTheme 5
+End Sub
+
+Private Sub SwatchMask6_Click()
+    ChooseTheme 6
+End Sub
+
+Private Sub SwatchMask7_Click()
+    ChooseTheme 7
+End Sub
+
+Private Sub SwatchMask8_Click()
+    ChooseTheme 8
+End Sub
+
+Private Sub SwatchMask9_Click()
+    ChooseTheme 9
+End Sub
+
+Private Sub SwatchMask10_Click()
+    ChooseTheme 10
+End Sub
+
+Private Sub CandidateMask1_Click()
+    ToggleCandidate 1
+End Sub
+
+Private Sub CandidateMask2_Click()
+    ToggleCandidate 2
+End Sub
+
+Private Sub CandidateMask3_Click()
+    ToggleCandidate 3
+End Sub
+
+Private Sub CandidateMask4_Click()
+    ToggleCandidate 4
+End Sub
+
+Private Sub CandidateMask5_Click()
+    ToggleCandidate 5
+End Sub
+
+Private Sub CandidateMask6_Click()
+    ToggleCandidate 6
+End Sub
+
+Private Sub CandidateMask7_Click()
+    ToggleCandidate 7
+End Sub
+
+Private Sub CandidateMask8_Click()
+    ToggleCandidate 8
 End Sub

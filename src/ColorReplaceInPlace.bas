@@ -1,7 +1,9 @@
 ' SPDX-License-Identifier: MIT
-' One-Click Color for Mac PowerPoint — 0.1.3
+' One-Click Color for Mac PowerPoint — 0.2.0
 Attribute VB_Name = "ColorReplaceInPlace"
 Option Explicit
+
+
 
 Private Type ColorUndoItem
     Address As String

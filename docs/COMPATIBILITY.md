@@ -1,13 +1,13 @@
 # 兼容性与限制
 
-当前为 **0.1.3**。发布范围限定为 Mac 桌面版 PowerPoint；以下区分实际验证和未验证项。
+当前为 **0.2.0**。发布范围限定为 Mac 桌面版 PowerPoint；以下区分实际验证和未验证项。
 
 ## 本次验收环境
 
 | 项目 | 环境 |
 | --- | --- |
 | macOS | 27.2.1，build 26B131 |
-| PowerPoint | 16.115.2，build 16.115.26112215 |
+| PowerPoint | 16.115.3，build 16.115.26112915 |
 | 芯片架构 | arm64 / Apple Silicon |
 | 构建依赖 | Python 3.10+，pyOpenVBA 6.1.2 授权快照 |
 
@@ -50,7 +50,7 @@
 
 ## 字体与安装
 
-界面优先使用 Microsoft YaHei；未安装时可能由 Office/macOS 替代。项目不分发字体文件。
+中文界面使用 macOS 的 PingFang SC，色号使用 Menlo。项目不分发字体文件。面板通过 macOS 自带的 libffi 和 AppKit 读取 PowerPoint 的有效外观；不修改宿主窗口结构。顶部保留两个不可用的灰色占位，它们由 Mac VBA 表单宿主绘制；宿主顶部栏可能在深色模式下保持浅色。
 
 插件未签名；组织策略可能限制加载。安装、恢复宏保护及重启后的验证方式见 [安装说明](INSTALL.md)。
 

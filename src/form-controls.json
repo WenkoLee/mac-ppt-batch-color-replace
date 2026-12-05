@@ -1,10 +1,10 @@
 [
   {
-    "type": "Label",
+    "type": "Image",
     "name": "LeftCard"
   },
   {
-    "type": "Label",
+    "type": "Image",
     "name": "RightCard"
   },
   {
@@ -188,17 +188,17 @@
     "name": "BlueBar"
   },
   {
-    "type": "CommandButton",
+    "type": "Label",
     "name": "CommandButtonEsc",
     "caption": "扫描相近色"
   },
   {
-    "type": "CommandButton",
+    "type": "Label",
     "name": "OKButton",
-    "caption": "替换选定范围"
+    "caption": "一键替换"
   },
   {
-    "type": "CommandButton",
+    "type": "Label",
     "name": "CancelButton",
     "caption": "取消"
   },
@@ -355,19 +355,19 @@
     "name": "StandardColor12Text"
   },
   {
-    "type": "Label",
+    "type": "Image",
     "name": "HexBoxFrame"
   },
   {
-    "type": "Label",
+    "type": "Image",
     "name": "RedBoxFrame"
   },
   {
-    "type": "Label",
+    "type": "Image",
     "name": "LongBoxFrame"
   },
   {
-    "type": "Label",
+    "type": "Image",
     "name": "RangeBoxFrame"
   },
   {
@@ -381,5 +381,261 @@
   {
     "type": "Label",
     "name": "CancelButtonText"
+  },
+  {
+    "type": "Label",
+    "name": "OldDivider"
+  },
+  {
+    "type": "Label",
+    "name": "TargetDivider"
+  },
+  {
+    "type": "Label",
+    "name": "FooterDivider"
+  },
+  {
+    "type": "Label",
+    "name": "ThemeTitle"
+  },
+  {
+    "type": "Label",
+    "name": "TargetMeta"
+  },
+  {
+    "type": "Label",
+    "name": "TargetHex"
+  },
+  {
+    "type": "Label",
+    "name": "ThemeTitleText"
+  },
+  {
+    "type": "Label",
+    "name": "TargetMetaText"
+  },
+  {
+    "type": "Label",
+    "name": "TargetHexText"
+  },
+  {
+    "type": "Image",
+    "name": "ScanSurface"
+  },
+  {
+    "type": "Image",
+    "name": "CancelSurface"
+  },
+  {
+    "type": "Image",
+    "name": "ApplySurface"
+  },
+  {
+    "type": "Image",
+    "name": "ScopeSurface"
+  },
+  {
+    "type": "Image",
+    "name": "ScopePill"
+  },
+  {
+    "type": "Image",
+    "name": "OldMask"
+  },
+  {
+    "type": "Image",
+    "name": "TargetMask"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask1"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask2"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask3"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask4"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask5"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask6"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask7"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask8"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask9"
+  },
+  {
+    "type": "Image",
+    "name": "SwatchMask10"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCardLight",
+    "asset": "CardLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCardDark",
+    "asset": "CardDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetFieldLight",
+    "asset": "FieldLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetFieldDark",
+    "asset": "FieldDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetRangeLight",
+    "asset": "RangeLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetRangeDark",
+    "asset": "RangeDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSmallLight",
+    "asset": "SmallLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSmallDark",
+    "asset": "SmallDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSecondaryLight",
+    "asset": "SecondaryLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSecondaryDark",
+    "asset": "SecondaryDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCancelLight",
+    "asset": "CancelLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCancelDark",
+    "asset": "CancelDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetPrimaryLight",
+    "asset": "PrimaryLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetPrimaryDark",
+    "asset": "PrimaryDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSegmentLight",
+    "asset": "SegmentLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSegmentDark",
+    "asset": "SegmentDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetPillLight",
+    "asset": "PillLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetPillDark",
+    "asset": "PillDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetWellLight",
+    "asset": "WellLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetWellDark",
+    "asset": "WellDark"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSwatchLight",
+    "asset": "SwatchLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetSwatchDark",
+    "asset": "SwatchDark"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask1"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask2"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask3"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask4"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask5"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask6"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask7"
+  },
+  {
+    "type": "Image",
+    "name": "CandidateMask8"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCandidateLight",
+    "asset": "CandidateLight"
+  },
+  {
+    "type": "Image",
+    "name": "AssetCandidateDark",
+    "asset": "CandidateDark"
   }
 ]

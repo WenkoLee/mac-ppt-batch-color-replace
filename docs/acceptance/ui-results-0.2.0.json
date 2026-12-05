@@ -1,0 +1,55 @@
+{
+  "version": "0.2.0",
+  "date": "2026-12-05",
+  "package": "一键改色_0_2_0.ppam",
+  "sha256": "46d052a4a722a03a6864ff7ee31523bda50344ae76015494e634ad4285ddc989",
+  "environment": {
+    "macOS": "27.2.1 (26B131)",
+    "PowerPoint": "16.115.3 (16.115.26112915)",
+    "architecture": "arm64"
+  },
+  "final_package_checks": {
+    "compact_light_panel": "pass",
+    "compact_dark_panel": "pass",
+    "default_all_slides_on_reopen": "pass",
+    "selected_slides_count_2": "pass",
+    "typing_2_4_selects_custom_scope": "pass",
+    "scan_candidates": {
+      "204F92": 12,
+      "215092": 3,
+      "265092": 39,
+      "1F497D": 1
+    },
+    "second_click_cancels_scan": "pass",
+    "old_A1_target_A2": "pass",
+    "direct_replace_without_scan": 10,
+    "dedicated_undo_restored": 10,
+    "Control_A_C_V_112233": "pass with separate settled key actions",
+    "invalid_gg1234": "validation message; no crash",
+    "close_without_save_then_reopen": "pass",
+    "only_final_addin_registered": "pass; other installed add-ins unchanged"
+  },
+  "appearance_checks": {
+    "system_dark": "pass",
+    "PowerPoint_disable_dark_under_system_dark": "pass in candidate8; appearance code unchanged",
+    "system_restored": "Auto",
+    "PowerPoint_disable_dark_restored": false,
+    "Office_theme_unchanged": "铝框"
+  },
+  "accepted_limitations": [
+    "Two inactive gray window controls retained at maintainer request",
+    "Mac VBA host title strip may remain light in dark appearance"
+  ],
+  "not_retested": [
+    "99 historical engine assertions",
+    "physical Command keys",
+    "Intel Mac and other Office versions"
+  ],
+  "macro_protection_restore": "Maintainer confirmed restored on 2026-12-05",
+  "build_checks": {
+    "independent_offline_and_reproducible_build": "pass",
+    "unicode_source_encoding": "pass",
+    "third_party_snapshot_and_public_tree": "pass",
+    "git_diff_check": "pass"
+  }
+}

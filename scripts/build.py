@@ -10,6 +10,8 @@ import re
 import sys
 import uuid
 import warnings
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ui_assets import artwork, embed_picture
 from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -59,9 +61,11 @@ def stable_zip(path: Path, parts: dict[str, bytes]) -> None:
 
 
 def add_panel(presentation: PowerPointFile) -> None:
-    form = presentation.add_form("ColorPickerForm", caption="", width=680, height=418)
+    form = presentation.add_form("ColorPickerForm", caption="", width=640, height=500)
     for control in json.loads((ROOT / "src/form-controls.json").read_text()):
         item = form.add_control(control["type"], control["name"], left=0, top=0, width=10, height=10)
+        if "asset" in control:
+            embed_picture(item, artwork(control["asset"]))
         if "caption" in control:
             # The runtime uses ChrW for all Chinese captions.
             item.set_property("Caption", "")
@@ -134,7 +138,7 @@ def build(output: Path, with_qa: bool = False) -> Path:
     manifest = {"project": "一键改色 / One-Click Color for Mac PowerPoint", "version": version,
                 "status": "release", "package": package.name, "sha256": digest,
                 "source_sha256": {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                                  for p in sorted((ROOT / "src").iterdir()) if p.is_file()}}
+                                  for p in sorted((ROOT / "src").rglob("*")) if p.is_file()}}
     (output / "build-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     print(package)
     print("SHA256:", digest)

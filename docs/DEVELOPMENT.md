@@ -31,7 +31,7 @@ python3 scripts/build.py
 
 1. 读取 `src/` 的可读 UTF-8 VBA 源码。
 2. 将中文字符串转换为 VBA 的 `ChrW$` 表达式，避免宿主代码页差异导致乱码。
-3. 按 `form-controls.json` 创建 95 个界面控件，附加面板代码。
+3. 按 `form-controls.json` 创建界面控件，附加面板代码。
 4. 使用清理后的空白宿主项目生成 VBA 工程。
 5. 将工程和功能区 XML 放入构建用 `.ppam` 容器，输出安装包。
 6. 写出 SHA256 校验值和源码哈希清单。
@@ -44,6 +44,11 @@ python3 scripts/build.py
 - `ColorPickerForm.bas`：中文无模式面板、对象/选页事件、预览、文本编辑与 macOS 纯文本剪贴板读取。
 - `form-controls.json`：表单的结构。运行时位置和样式由面板代码设置。
 - `ribbon.xml`：PowerPoint 顶部入口。
+- `scripts/ui_assets.py`：用 Python 标准库生成圆角卡片、输入框、按钮和透明角部遮罩，直接嵌入表单；不依赖图片文件路径或额外安装。
+
+Mac 外观适配使用 macOS 自带的 `libffi`，以固定参数签名调用 Objective-C Runtime，读取 AppKit `effectiveAppearance`。仅查询宿主有效外观，不修改窗口按钮、PowerPoint 外观偏好或文稿，无需安装额外库。
+
+Apple Silicon 上，Objective-C 消息调用需要与方法一致的固定参数签名；直接按可变参数函数调用会把方法参数放到错误的位置。实现依据见 [Apple 调用约定说明](https://developer.apple.com/documentation/uikit/managing-functions-and-function-pointers) 与 [系统 libffi 源码](https://github.com/apple-oss-distributions/libffi)。使用同步 `ffi_call`，不创建可执行闭包或回调。
 
 直接修改当前源码后重建，无需运行旧版生成脚本。版本号位于 `VERSION`；更新版本时也应同步功能区提示、说明和变更记录。
 
